@@ -674,6 +674,10 @@ void Joystick::_handleAxis()
 
     const uint16_t shortButtons = static_cast<uint16_t>(buttonPressedBits & 0xFFFF);
     _activeVehicle->sendJoystickDataThreadSafe(roll, pitch, yaw, throttle, shortButtons);
+
+
+    qDebug()<<"已触发“sendJoystickDataThreadSafe(),其位于Joystick.cc679";
+
 }
 
 void Joystick::startPolling(Vehicle* vehicle)

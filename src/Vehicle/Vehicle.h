@@ -45,6 +45,7 @@
 #include "VehicleVibrationFactGroup.h"
 #include "VehicleWindFactGroup.h"
 #include "GimbalController.h"
+#include "ManualControlArbiter.h"
 
 class Actuators;
 class AutoPilotPlugin;
@@ -950,6 +951,11 @@ private slots:
     void _altitudeAboveTerrainReceived      (bool sucess, QList<double> heights);
 
 private:
+
+
+     // 使用智能指针管理仲裁模块对象的生命周期（自动释放内存）
+    std::unique_ptr<ManualControlArbiter> _manualControlArbiter;
+
     void _loadJoystickSettings          ();
     void _activeVehicleChanged          (Vehicle* newActiveVehicle);
     void _captureJoystick               ();

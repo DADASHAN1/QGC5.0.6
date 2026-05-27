@@ -514,6 +514,8 @@ qt_add_qml_module(${CMAKE_PROJECT_NAME}
     VERSION 1.0
     RESOURCE_PREFIX /qml
     NO_PLUGIN
+    SOURCES src/Vehicle/ManualControlArbiter.cpp
+    SOURCES src/Vehicle/ManualControlArbiter.h
 )
 
 add_subdirectory(src)

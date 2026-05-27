@@ -7,6 +7,8 @@
  *
  ****************************************************************************/
 
+#include "ManualControlArbiter.h"
+
 #include "Vehicle.h"
 #include "Actuators.h"
 #include "ADSBVehicleManager.h"
@@ -232,6 +234,9 @@ Vehicle::Vehicle(MAV_AUTOPILOT              firmwareType,
 
     _offlineFirmwareTypeSettingChanged(_firmwareType);  // This adds correct terrain capability bit
     _firmwarePlugin->initializeVehicle(this);
+
+    _manualControlArbiter = std::make_unique<ManualControlArbiter>(14552, this);
+
 }
 
 void Vehicle::trackFirmwareVehicleTypeChanges(void)
@@ -3881,7 +3886,7 @@ void Vehicle::clearAllParamMapRC(void)
     }
 }
 
-void Vehicle::sendJoystickDataThreadSafe(float roll, float pitch, float yaw, float thrust, quint16 buttons)
+/*void Vehicle::sendJoystickDataThreadSafe(float roll, float pitch, float yaw, float thrust, quint16 buttons)
 {
     SharedLinkInterfacePtr sharedLink = vehicleLinkManager()->primaryLink().lock();
     if (!sharedLink) {
@@ -3917,6 +3922,70 @@ void Vehicle::sendJoystickDataThreadSafe(float roll, float pitch, float yaw, flo
         0, 0,
         0, 0, 0, 0, 0, 0
     );
+    sendMessageOnLinkThreadSafe(sharedLink.get(), message);
+}
+*/
+void Vehicle::sendJoystickDataThreadSafe(float roll, float pitch, float yaw, float thrust, quint16 buttons)
+{
+
+
+    SharedLinkInterfacePtr sharedLink = vehicleLinkManager()->primaryLink().lock();
+    if (!sharedLink) {
+        qCDebug(VehicleLog) << "sendJoystickDataThreadSafe: primary link gone!";
+        return;
+    }
+
+    if (sharedLink->linkConfiguration()->isHighLatency()) {
+        return;
+    }
+
+    // 1. 将传入的摇杆原始值封装为 QVector4D，顺序为 X, Y, Z, R
+    //    注意：根据 QGC 的映射习惯，通常：
+    //    roll  → X  (横滚/左右)
+    //    pitch → Y  (俯仰/前后)
+    //    thrust→ Z  (油门/深度)
+    //    yaw   → R  (偏航)
+    QVector4D joystickValues(roll, pitch, thrust, yaw);
+
+    // 2. 调用仲裁模块，获取经过仲裁后的最终值
+    QVector4D finalValues = joystickValues;  // 默认使用摇杆值
+    if (_manualControlArbiter) {
+    // 仲裁模块会根据是否有外部UDP输入以及超时状态，决定返回外部值还是摇杆值
+        finalValues = _manualControlArbiter->arbitrate(joystickValues);
+    }
+
+    // 3. 用仲裁后的值覆盖原始的 roll, pitch, yaw, thrust
+    roll   = finalValues.x();
+    pitch  = finalValues.y();
+    thrust = finalValues.z();   // ArduSub的Z轴已在仲裁器中被限制为 [0.0, 1.0]
+    yaw    = finalValues.w();
+    // ====== 新增代码结束 ======
+
+
+    mavlink_message_t message;
+
+    // Incoming values are in the range -1:1
+    float axesScaling = 1.0 * 1000.0;
+    float newRollCommand   = roll * axesScaling;
+    float newPitchCommand  = pitch * axesScaling;    // Joystick data is reverse of mavlink values
+    float newYawCommand    = yaw * axesScaling;
+    float newThrustCommand = thrust * axesScaling;
+
+    mavlink_msg_manual_control_pack_chan(
+        static_cast<uint8_t>(MAVLinkProtocol::instance()->getSystemId()),
+        static_cast<uint8_t>(MAVLinkProtocol::getComponentId()),
+        sharedLink->mavlinkChannel(),
+        &message,
+        static_cast<uint8_t>(_id),
+        static_cast<int16_t>(newPitchCommand),
+        static_cast<int16_t>(newRollCommand),
+        static_cast<int16_t>(newThrustCommand),
+        static_cast<int16_t>(newYawCommand),
+        buttons, 0,
+        0,
+        0, 0,
+        0, 0, 0, 0, 0, 0
+        );
     sendMessageOnLinkThreadSafe(sharedLink.get(), message);
 }
 
