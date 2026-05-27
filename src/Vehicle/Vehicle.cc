@@ -192,6 +192,11 @@ Vehicle::Vehicle(LinkInterface*             link,
 
     // Start timer to limit altitude above terrain queries
     _altitudeAboveTerrQueryTimer.restart();
+
+    qDebug()<<"第一段  开始监听端口14552！其位于Vehicle.cc238";   //****************************************************************************************
+
+    _manualControlArbiter = std::make_unique<ManualControlArbiter>(14552, this);
+
 }
 
 // Disconnected Vehicle for offline editing
@@ -235,7 +240,9 @@ Vehicle::Vehicle(MAV_AUTOPILOT              firmwareType,
     _offlineFirmwareTypeSettingChanged(_firmwareType);  // This adds correct terrain capability bit
     _firmwarePlugin->initializeVehicle(this);
 
-    _manualControlArbiter = std::make_unique<ManualControlArbiter>(14552, this);
+    //qDebug()<<"第二段  开始监听端口14552！其位于Vehicle.cc238";   //****************************************************************************************
+
+    //_manualControlArbiter = std::make_unique<ManualControlArbiter>(14552, this);
 
 }
 
@@ -3949,8 +3956,12 @@ void Vehicle::sendJoystickDataThreadSafe(float roll, float pitch, float yaw, flo
 
     // 2. 调用仲裁模块，获取经过仲裁后的最终值
     QVector4D finalValues = joystickValues;  // 默认使用摇杆值
+
+    qDebug() << "_manualControlArbiter:" << _manualControlArbiter.get();
+
     if (_manualControlArbiter) {
     // 仲裁模块会根据是否有外部UDP输入以及超时状态，决定返回外部值还是摇杆值
+        qDebug()<<"进入仲裁器，其位于Vehicle.cc3957";
         finalValues = _manualControlArbiter->arbitrate(joystickValues);
     }
 
@@ -3959,6 +3970,7 @@ void Vehicle::sendJoystickDataThreadSafe(float roll, float pitch, float yaw, flo
     pitch  = finalValues.y();
     thrust = finalValues.z();   // ArduSub的Z轴已在仲裁器中被限制为 [0.0, 1.0]
     yaw    = finalValues.w();
+
     // ====== 新增代码结束 ======
 
 
@@ -3970,6 +3982,8 @@ void Vehicle::sendJoystickDataThreadSafe(float roll, float pitch, float yaw, flo
     float newPitchCommand  = pitch * axesScaling;    // Joystick data is reverse of mavlink values
     float newYawCommand    = yaw * axesScaling;
     float newThrustCommand = thrust * axesScaling;
+
+    qDebug()<<"已打包的数据为： "<<"左右横移"<<newRollCommand <<"前后进"<<newPitchCommand <<"左右转"<<newYawCommand <<"升降"<<newThrustCommand <<"，其位于Vehicle.cc3974";  //***************************************************************
 
     mavlink_msg_manual_control_pack_chan(
         static_cast<uint8_t>(MAVLinkProtocol::instance()->getSystemId()),
