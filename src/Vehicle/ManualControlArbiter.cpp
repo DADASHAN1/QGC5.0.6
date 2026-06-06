@@ -62,7 +62,9 @@ QVector4D ManualControlArbiter::arbitrate(const QVector4D &joystickValues)
 }
 
 void ManualControlArbiter::_readPendingDatagrams()
+  /*
 {
+
     while (_udpSocket.hasPendingDatagrams()) {
         QByteArray datagram;
         datagram.resize(_udpSocket.pendingDatagramSize());
@@ -92,6 +94,51 @@ void ManualControlArbiter::_readPendingDatagrams()
 
         } else {
             qDebug() << "ManualControlArbiter: Received malformed datagram:" << dataStr;
+        }
+    }
+}
+    */
+{
+    while (_udpSocket.hasPendingDatagrams()) {
+        QByteArray datagram;
+        datagram.resize(_udpSocket.pendingDatagramSize());
+        _udpSocket.readDatagram(datagram.data(), datagram.size());
+
+        QString dataStr = QString::fromUtf8(datagram).trimmed();
+
+        // 标准化换行符
+        dataStr.replace("\r\n", "\n");
+        dataStr.replace('\r', '\n');
+        const QStringList lines = dataStr.split('\n', Qt::SkipEmptyParts);
+
+        for (const QString &line : lines) {
+            const QString trimmedLine = line.trimmed();
+            if (trimmedLine.isEmpty())
+                continue;
+
+            const QStringList values = trimmedLine.split(',');
+            if (values.size() == 4) {
+                bool okX, okY, okZ, okR;
+                float x = values[0].toFloat(&okX);
+                float y = values[1].toFloat(&okY);
+                float z = values[2].toFloat(&okZ);
+                float r = values[3].toFloat(&okR);
+
+                if (okX && okY && okZ && okR) {
+                    _externalValues = QVector4D(
+                        qBound(-1.0f, x, 1.0f),
+                        qBound(-1.0f, y, 1.0f),
+                        qBound(0.0f, z, 1.0f),
+                        qBound(-1.0f, r, 1.0f)
+                        );
+                    _isExternalActive = true;
+                    _lastUpdateTimer.restart();
+                } else {
+                    qDebug() << "数据格式有问题，为:" << trimmedLine<<"，其位于ManualControlArbiter.cpp137 ";
+                }
+            } else {
+                qDebug() << "数据数量有问题(期望4,得到"<<values.size()<<"):"<<trimmedLine<<"，其位于ManualControlArbiter.cpp140 ";
+            }
         }
     }
 }
